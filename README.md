@@ -34,16 +34,16 @@ graph TB
     subgraph "Log Path (Historical Data)"
         LogFile[("📄 JSON Logs<br/>obsidian_logs.json<br/>• Modified notes only<br/>• Append-only")]
         Alloy["🔄 Grafana Alloy<br/>:12345<br/>• Reads JSON logs<br/>• Extracts labels<br/>• Forwards to Loki"]
-        Loki[("📊 Loki<br/>:3100<br/>• Log storage<br/>• Time-series queries<br/>• Label indexing")]
+        Loki[("📊 Loki<br/>:3130<br/>• Log storage<br/>• Time-series queries<br/>• Label indexing")]
     end
     
     subgraph "Metrics Path (Real-time State)"
-        MetricsExp["📈 Metrics Exporter<br/>:8080/metrics<br/>• Re-scans the vault every 5 min<br/>• Prometheus format"]
-        Prometheus[("📉 Prometheus<br/>:9090<br/>• Metrics storage<br/>• Scrapes every 30s")]
+        MetricsExp["📈 Metrics Exporter<br/>:8085/metrics<br/>• Re-scans the vault every 5 min<br/>• Prometheus format"]
+        Prometheus[("📉 Prometheus<br/>:9095<br/>• Metrics storage<br/>• Scrapes every 30s")]
     end
     
     subgraph "Visualization"
-        Grafana["📺 Grafana<br/>:3000<br/>• 5 Dashboards<br/>• Interactive filtering<br/>• Dual datasources"]
+        Grafana["📺 Grafana<br/>:3030<br/>• 5 Dashboards<br/>• Interactive filtering<br/>• Dual datasources"]
         
         subgraph "Dashboards"
             D1["📋 Overview"]
@@ -97,7 +97,7 @@ graph TB
 **Path 2: Metrics-Based (Current State)**
 1. **Metrics Exporter** service runs the parser in metrics-only mode (a separate container process, independent of the cron job)
 2. It scans the entire vault, then **re-scans on an interval** (default 300 seconds, `metrics_refresh_interval` in `config.yaml` or `--refresh-interval`), replacing its metrics with the fresh snapshot so renamed, deleted and edited notes are reflected
-3. Metrics are exposed via HTTP endpoint at `:8080/metrics`
+3. Metrics are exposed via HTTP endpoint at `:8085/metrics` (host; `:8080` inside Docker)
 4. **Prometheus** scrapes metrics every 30 seconds
 5. **Grafana** queries Prometheus using PromQL for current-state statistics (at most one refresh interval behind your vault)
 
@@ -108,10 +108,10 @@ graph TB
 | Python Parser | Metadata extraction and metrics generation | N/A | Python 3, frontmatter, PyYAML |
 | Cron Job | Scheduled execution (every 5 minutes) | N/A | System cron |
 | Alloy | Log collection and forwarding | 12345 | Grafana Alloy v1.21.3 |
-| Loki | Log storage and querying | 3100 | Grafana Loki 3.7.9 (TSDB index, schema v13) |
-| Prometheus | Metrics storage and TSDB | 9090 | Prometheus v3.15.1 |
-| Metrics Exporter | Prometheus metrics endpoint | 8080 | Python + prometheus_client |
-| Grafana | Visualization and dashboards | 3000 | Grafana 13.3.0 |
+| Loki | Log storage and querying | 3130 | Grafana Loki 3.7.9 (TSDB index, schema v13) |
+| Prometheus | Metrics storage and TSDB | 9095 | Prometheus v3.15.1 |
+| Metrics Exporter | Prometheus metrics endpoint | 8085 | Python + prometheus_client |
+| Grafana | Visualization and dashboards | 3030 | Grafana 13.3.0 |
 | Grafana plugins | Panels and AI assistant (installed on start) | — | grafana-assistant-app 2.0.96, marcusolsson-calendar-panel 4.2.4, volkovlabs-echarts-panel 7.2.5 |
 
 All published ports are bound to `127.0.0.1` (this machine only). All image and plugin versions are pinned in `docker-compose.yml`.
@@ -216,11 +216,24 @@ This will:
 - Install (or refresh) the cron jobs that run the parser and vault index every 5 minutes. Re-running `setup.sh` replaces its own entries instead of duplicating them, and also replaces entries from older versions of this script
 
 Services available at (localhost only; nothing is published on your network):
-- **Grafana** at http://localhost:3000 (user `admin`, password = `grafana_password` from `config.yaml`)
-- **Loki** at http://localhost:3100
+- **Grafana** at http://localhost:3030 (user `admin`, password = `grafana_password` from `config.yaml`)
+- **Loki** at http://localhost:3130
 - **Alloy** at http://localhost:12345
-- **Prometheus** at http://localhost:9090
-- **Metrics Exporter** at http://localhost:8080
+- **Prometheus** at http://localhost:9095
+- **Metrics Exporter** at http://localhost:8085
+
+#### Host ports
+
+The default host ports (Grafana 3030, Loki 3130, Prometheus 9095, Metrics Exporter 8085, Alloy 12345) are deliberately not the services' usual ones (3000, 3100, 9090, 8080), so this stack can run alongside other local Grafana stacks that use those. Only the host side changes; containers still talk to each other on their own ports (for example `http://loki:3100`). Override any of them with an environment variable (or a `.env` file next to `docker-compose.yml`):
+
+| Variable | Default | Service |
+|---|---|---|
+| `OG_GRAFANA_PORT` | `3030` | Grafana |
+| `OG_LOKI_PORT` | `3130` | Loki |
+| `OG_PROMETHEUS_PORT` | `9095` | Prometheus |
+| `OG_EXPORTER_PORT` | `8085` | Metrics Exporter |
+
+If you change `OG_GRAFANA_PORT`, set `GRAFANA_URL` for `scripts/export-dashboards.sh` to match.
 
 All services use `restart: unless-stopped`, so they come back on their own after Docker restarts (for example when Docker Desktop updates or restarts its engine); to survive a reboot, also enable Docker Desktop's "Start Docker Desktop when you sign in" setting.
 The parser will run every 5 minutes automatically.
@@ -247,7 +260,7 @@ tail -f ./logs/obsidian_logs.json
 
 ### 5. View Dashboards
 
-Open Grafana at http://localhost:3000 and explore the pre-configured dashboards:
+Open Grafana at http://localhost:3030 and explore the pre-configured dashboards:
 
 - **Obsidian Overview**: High-level vault statistics and recent activity
 - **Time Series**: Word count, line count, and file size trends over time
@@ -296,7 +309,7 @@ The script accepts environment variables for non-default setups:
 
 | Variable | Default | Description |
 |---|---|---|
-| `GRAFANA_URL` | `http://localhost:3000` | Grafana base URL |
+| `GRAFANA_URL` | `http://localhost:3030` | Grafana base URL |
 | `GRAFANA_USER` | `admin` | API username |
 | `GRAFANA_PASSWORD` | `grafana_password` from `config.yaml` | API password (required; there is no default) |
 
@@ -568,23 +581,23 @@ docker compose up -d --build
 
 ```bash
 # Check Loki is receiving logs
-curl http://localhost:3100/ready
+curl http://localhost:3130/ready
 
 # Query Loki directly
-curl -G http://localhost:3100/loki/api/v1/query \
+curl -G http://localhost:3130/loki/api/v1/query \
   --data-urlencode 'query={job="obsidian-parser"}' \
   --data-urlencode 'limit=10'
 ```
 
 ### Prometheus Issues
 
-- Visit http://localhost:9090 to access Prometheus UI
-- Check targets at http://localhost:9090/targets to ensure metrics-exporter is UP
-- Verify metrics endpoint: `curl http://localhost:8080/metrics`
+- Visit http://localhost:9095 to access Prometheus UI
+- Check targets at http://localhost:9095/targets to ensure metrics-exporter is UP
+- Verify metrics endpoint: `curl http://localhost:8085/metrics`
 
 ### Grafana Issues
 
-- **Datasources**: Check configuration at http://localhost:3000/datasources
+- **Datasources**: Check configuration at http://localhost:3030/datasources
 - **No data in dashboards**: 
   - Verify Loki has data: use Explore view with query `{job="obsidian-parser"}`
   - Check time range in dashboard (default is last 6 hours)
