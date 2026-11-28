@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 DASHBOARD_DIR="${REPO_DIR}/grafana/dashboards"
 
-GRAFANA_URL="${GRAFANA_URL:-http://localhost:3000}"
+GRAFANA_URL="${GRAFANA_URL:-http://localhost:3030}"
 GRAFANA_USER="${GRAFANA_USER:-admin}"
 
 if ! command -v jq &>/dev/null; then
