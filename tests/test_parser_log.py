@@ -20,7 +20,8 @@ HEARTBEAT = '{"timestamp": "2026-01-01T00:00:00.000Z", "level": "info", "message
 def make_install(tmp_path, python_body):
     """A throwaway copy of the install layout with a stub virtualenv python."""
     (tmp_path / "scripts").mkdir()
-    shutil.copy(ROOT / "scripts" / "cron-parse.sh", tmp_path / "scripts" / "cron-parse.sh")
+    for name in ("cron-parse.sh", "lib-lock.sh"):
+        shutil.copy(ROOT / "scripts" / name, tmp_path / "scripts" / name)
     py = tmp_path / ".venv" / "bin" / "python"
     py.parent.mkdir(parents=True)
     py.write_text(f"#!/usr/bin/env bash\n{python_body}\n")
@@ -41,7 +42,7 @@ class TestRotation:
         for _ in range(3):
             assert run_cron(install).returncode == 0
         logs = install / "logs"
-        assert sorted(p.name for p in logs.iterdir()) == ["obsidian_parser.log"]
+        assert sorted(p.name for p in logs.iterdir()) == ["obsidian_parser.log"]  # lock dir is released
         lines = (logs / "obsidian_parser.log").read_text().splitlines()
         assert sum(1 for line in lines if line == WARNING) == 3
         heartbeats = [json.loads(line) for line in lines if line.startswith("{")]

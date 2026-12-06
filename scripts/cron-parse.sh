@@ -21,6 +21,11 @@ KEEP="${OBSIDIAN_PARSER_LOG_KEEP:-3}"
 mkdir -p "$LOG_DIR"
 cd "$REPO_DIR" || exit 1
 
+# Skip (exit 0) if the previous run is still going; see scripts/lib-lock.sh.
+# shellcheck source=lib-lock.sh
+. "${REPO_DIR}/scripts/lib-lock.sh"
+acquire_lock cron-parse "$PARSER_LOG" || exit 0
+
 # Rotate before running. Alloy tails the path, notices the new inode after the move and
 # starts reading the fresh file from the top; the rotated generations are never read again.
 rotate_log() {

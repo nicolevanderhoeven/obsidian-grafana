@@ -618,6 +618,8 @@ The backfill script adds `event_type` labels to distinguish between newly create
 
 ### Backfill Process
 
+Both cron scripts take a non-blocking lock (`logs/cron-parse.lock`, `logs/cron-index.lock`, an atomic `mkdir` since macOS has no `flock`): if the previous run is still going, the new run logs one line (`previous run still in progress`) and exits 0. A lock left by a dead process is recovered automatically.
+
 **Important**: The cron job runs every 5 minutes on the host. It must be paused during backfill and re-ingestion to prevent duplicates or corruption.
 
 ```bash
